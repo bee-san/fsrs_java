@@ -6,7 +6,9 @@ Observed release: `v6.3.1`
 
 Observed release date: 2026-03-10
 
-Upstream commit: not pinned yet. Before publishing, record the exact commit SHA used to generate reference cases.
+Upstream tag commit: `3abe686e9c058d3f3c00bbeb92e68b71211b2b31`
+
+Upstream `fsrs/scheduler.py` blob: `6d42ecb259bbaaa02101f13c5e1b2ec7cdc77eae`
 
 Algorithm label: current 21-parameter FSRS 6-family snapshot as observed from `py-fsrs` v6.3.1. Do not call this FSRS-7 unless upstream explicitly does.
 
@@ -164,7 +166,7 @@ Recommended public API validation:
 
 ## Conformance
 
-Implementation is not complete until generated golden cases from the pinned upstream commit verify:
+Generated golden cases from the pinned upstream tag commit verify:
 
 - all four first-review ratings
 - all four review ratings

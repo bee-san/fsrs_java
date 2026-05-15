@@ -392,6 +392,8 @@ def main() -> None:
         "reference": {
             "source": "open-spaced-repetition/py-fsrs",
             "observedRelease": "v6.3.1",
+            "upstreamCommit": "3abe686e9c058d3f3c00bbeb92e68b71211b2b31",
+            "schedulerBlob": "6d42ecb259bbaaa02101f13c5e1b2ec7cdc77eae",
             "observedDate": "2026-05-15",
             "algorithmLabel": "FSRS-6-family 21-parameter snapshot",
             "notes": [

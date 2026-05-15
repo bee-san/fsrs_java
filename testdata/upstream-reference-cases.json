@@ -1446,7 +1446,9 @@
     ],
     "observedDate": "2026-05-15",
     "observedRelease": "v6.3.1",
-    "source": "open-spaced-repetition/py-fsrs"
+    "schedulerBlob": "6d42ecb259bbaaa02101f13c5e1b2ec7cdc77eae",
+    "source": "open-spaced-repetition/py-fsrs",
+    "upstreamCommit": "3abe686e9c058d3f3c00bbeb92e68b71211b2b31"
   },
   "schemaVersion": 1
 }

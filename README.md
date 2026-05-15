@@ -16,7 +16,7 @@ This package implements FSRS memory maths. It does not decide your app's review-
 
 The target source is the `py-fsrs` v6.3.1 21-parameter scheduler snapshot described in [ALGORITHM.md](ALGORITHM.md).
 
-Important honesty note: the latest release was checked on 2026-05-15, but the docs do not yet pin an upstream commit SHA. Before publishing code, record the exact upstream commit used for reference generation and regenerate reference cases from that commit.
+The pinned upstream tag commit is `3abe686e9c058d3f3c00bbeb92e68b71211b2b31`; the pinned `fsrs/scheduler.py` blob is `6d42ecb259bbaaa02101f13c5e1b2ec7cdc77eae`.
 
 ## Planned API Shape
 
@@ -61,4 +61,4 @@ ANDROID_HOME=/tmp/android-sdk ANDROID_SDK_ROOT=/tmp/android-sdk \
 
 ## Status
 
-Initial engine implementation with generated golden tests. The package should still be treated as pre-release until the reference cases are regenerated directly from a pinned upstream commit and Android consumer compilation is verified.
+Initial engine implementation with generated golden tests. The package should still be treated as pre-release until Android consumer compilation is verified.
