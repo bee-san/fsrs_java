@@ -70,6 +70,67 @@ python3 -m venv /tmp/fsrs_ref
 /tmp/fsrs_ref/bin/python tools/compare_against_py_fsrs.py
 ```
 
+## Updating To The Latest FSRS
+
+Do not rename this package or classes to `Fsrs7` unless upstream explicitly labels the algorithm FSRS 7. Package releases and algorithm labels are separate.
+
+1. Check the latest upstream release:
+
+   ```sh
+   gh api repos/open-spaced-repetition/py-fsrs/releases/latest \
+     --jq '{tag_name,published_at,target_commitish}'
+   ```
+
+2. Pin the exact upstream source:
+
+   ```sh
+   TAG=v6.3.1
+   PYPI_VERSION=${TAG#v}
+   gh api repos/open-spaced-repetition/py-fsrs/git/ref/tags/$TAG
+   gh api repos/open-spaced-repetition/py-fsrs/contents/fsrs/scheduler.py?ref=$TAG --jq .sha
+   ```
+
+3. Update the pinned metadata in:
+
+   - `ALGORITHM.md`
+   - `src/main/java/dev/bee/fsrs/FsrsAlgorithmInfo.java`
+   - `tools/generate_reference_cases.py`
+   - `README.md`
+   - `CHANGELOG.md`
+
+4. Re-check upstream formulas and defaults in `fsrs/scheduler.py`. Update `FsrsParameters`, `DefaultFsrsEngine`, and the generator if any parameter count, default, forgetting curve, difficulty formula, stability formula, interval formula, or validation bound changed.
+
+5. Regenerate and compare reference fixtures:
+
+   ```sh
+   python3 tools/generate_reference_cases.py
+   python3 -m venv /tmp/fsrs_ref
+   /tmp/fsrs_ref/bin/pip install fsrs==$PYPI_VERSION
+   /tmp/fsrs_ref/bin/python tools/compare_against_py_fsrs.py
+   ```
+
+   Example:
+
+   ```sh
+   /tmp/fsrs_ref/bin/pip install fsrs==6.3.1
+   ```
+
+6. Run the package gate:
+
+   ```sh
+   gradle check
+   ```
+
+7. Verify the Android consumer through Kani:
+
+   ```sh
+   ANDROID_HOME=/tmp/android-sdk ANDROID_SDK_ROOT=/tmp/android-sdk \
+     gradle -PfsrsJavaPath=/home/bee/Documents/src/github/fsrs_java \
+     :core:test :app:testDebugUnitTest :app:compileDebugAndroidTestJavaWithJavac
+   ```
+
+8. Review interval impact before rollout. The Kani adapter should stay behind an internal flag until an old-vs-new interval report over representative study data has been reviewed.
+
 ## Status
 
 Initial engine implementation with generated golden tests. The package should still be treated as pre-release until Android consumer compilation is verified.
