@@ -44,7 +44,11 @@ jobs:
           key: ${{ runner.os }}-sonar
           restore-keys: ${{ runner.os }}-sonar
 
-      - name: Build and analyze
+      - name: Build and coverage
+        run: gradle check jacocoTestReport --parallel -Dorg.gradle.parallel=true
+
+      - name: Analyze with SonarQube
+        if: env.SONAR_TOKEN != ''
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        run: gradle test jacocoTestReport sonar --parallel -Dorg.gradle.parallel=true
+        run: gradle sonar --parallel -Dorg.gradle.parallel=true
