@@ -59,6 +59,17 @@ ANDROID_HOME=/tmp/android-sdk ANDROID_SDK_ROOT=/tmp/android-sdk \
   gradle :core:test :app:testDebugUnitTest :app:compileDebugAndroidTestJavaWithJavac
 ```
 
+## Reference Verification
+
+The checked-in Java tests consume `testdata/upstream-reference-cases.json`.
+To compare that fixture against the pinned `py-fsrs` package:
+
+```sh
+python3 -m venv /tmp/fsrs_ref
+/tmp/fsrs_ref/bin/pip install fsrs==6.3.1
+/tmp/fsrs_ref/bin/python tools/compare_against_py_fsrs.py
+```
+
 ## Status
 
 Initial engine implementation with generated golden tests. The package should still be treated as pre-release until Android consumer compilation is verified.
