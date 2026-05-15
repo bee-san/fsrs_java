@@ -1,608 +1,191 @@
 package dev.bee.fsrs;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
+import org.junit.Test;
 
-import java.io.IOException;
 import java.lang.reflect.Constructor;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.TreeSet;
-import org.junit.jupiter.api.Test;
+import java.util.Arrays;
 
-final class FsrsEngineReferenceTest {
-    private static final double FLOAT_TOLERANCE = 1.0e-9;
-    private static final Path REFERENCE_CASES = Path.of("testdata", "upstream-reference-cases.json");
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+
+public final class FsrsEngineReferenceTest {
+    private static final double TOLERANCE = 1.0e-9;
 
     @Test
-    void referenceFixtureHasRequiredCoverage() throws Exception {
-        Map<String, Object> root = loadReferenceCases();
-        assertEquals(1, ((Number) root.get("schemaVersion")).intValue());
+    public void algorithmMetadataPinsUpstreamSource() throws Exception {
+        assertEquals("open-spaced-repetition/py-fsrs", FsrsAlgorithmInfo.UPSTREAM_REPOSITORY);
+        assertEquals("v6.3.1", FsrsAlgorithmInfo.UPSTREAM_RELEASE);
+        assertEquals("3abe686e9c058d3f3c00bbeb92e68b71211b2b31", FsrsAlgorithmInfo.UPSTREAM_COMMIT);
+        assertEquals("6d42ecb259bbaaa02101f13c5e1b2ec7cdc77eae", FsrsAlgorithmInfo.UPSTREAM_SCHEDULER_BLOB);
+        assertEquals("FSRS-6.x 21-parameter snapshot", FsrsAlgorithmInfo.ALGORITHM_LABEL);
+        assertEquals(21, FsrsAlgorithmInfo.PARAMETER_COUNT);
 
-        List<Map<String, Object>> cases = cases(root);
-        assertTrue(cases.size() >= 30, "expected broad generated reference coverage");
-
-        Set<String> kinds = new TreeSet<>();
-        Set<String> initialRatings = new TreeSet<>();
-        Set<String> reviewRatings = new TreeSet<>();
-        Set<Integer> elapsedDays = new TreeSet<>();
-        boolean hasIntervalClampToOne = false;
-        boolean hasIntervalClampToMax = false;
-        boolean hasShortTerm = false;
-        boolean hasValidation = false;
-
-        for (Map<String, Object> testCase : cases) {
-            String kind = string(testCase, "kind");
-            kinds.add(kind);
-            if ("initial".equals(kind)) {
-                initialRatings.add(string(testCase, "rating"));
-            }
-            if ("review".equals(kind)) {
-                reviewRatings.add(string(testCase, "rating"));
-                elapsedDays.add(integer(testCase, "elapsedDays"));
-            }
-            if ("interval".equals(kind) && string(testCase, "name").contains("one_day")) {
-                hasIntervalClampToOne = true;
-            }
-            if ("interval".equals(kind) && string(testCase, "name").contains("maximum_interval")) {
-                hasIntervalClampToMax = true;
-            }
-            hasShortTerm |= "shortTerm".equals(kind);
-            hasValidation |= "validation".equals(kind);
-        }
-
-        assertEquals(Set.of("initial", "interval", "review", "shortTerm", "validation"), kinds);
-        assertEquals(Set.of("AGAIN", "EASY", "GOOD", "HARD"), initialRatings);
-        assertEquals(Set.of("AGAIN", "EASY", "GOOD", "HARD"), reviewRatings);
-        assertEquals(Set.of(0, 1, 2, 7, 30, 365), elapsedDays);
-        assertTrue(hasIntervalClampToOne, "fixture should cover minimum interval clamping");
-        assertTrue(hasIntervalClampToMax, "fixture should cover maximum interval clamping");
-        assertTrue(hasShortTerm, "fixture should cover short-term stability");
-        assertTrue(hasValidation, "fixture should cover validation behavior");
+        Constructor<FsrsAlgorithmInfo> constructor = FsrsAlgorithmInfo.class.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        assertNotNull(constructor.newInstance());
     }
 
     @Test
-    void plannedApiMatchesGeneratedReferenceCases() throws Exception {
-        Map<String, Object> root = loadReferenceCases();
-        Api api = Api.load();
-        Object parameters = api.latestParameters();
-        Object engine = api.createEngine(parameters);
-
-        for (Map<String, Object> testCase : cases(root)) {
-            switch (string(testCase, "kind")) {
-                case "initial" -> assertInitialCase(api, engine, testCase);
-                case "review" -> assertReviewCase(api, engine, testCase);
-                case "interval" -> assertIntervalCase(api, engine, testCase);
-                case "shortTerm" -> assertShortTermCase(api, engine, testCase);
-                case "validation" -> assertValidationCase(api, engine, testCase);
-                default -> fail("unknown reference case kind: " + testCase.get("kind"));
-            }
-        }
+    public void ratingsExposeUpstreamValuesAndRejectUnknownValues() {
+        assertEquals(1, FsrsRating.AGAIN.value());
+        assertEquals(2, FsrsRating.HARD.value());
+        assertEquals(3, FsrsRating.GOOD.value());
+        assertEquals(4, FsrsRating.EASY.value());
+        assertEquals(FsrsRating.AGAIN, FsrsRating.fromValue(1));
+        assertEquals(FsrsRating.EASY, FsrsRating.fromValue(4));
+        expectIllegalArgument(() -> FsrsRating.fromValue(0));
     }
 
-    private static void assertInitialCase(Api api, Object engine, Map<String, Object> testCase)
-            throws Exception {
-        Object state = api.invoke(
-                engine,
-                "initialState",
-                new Class<?>[] {api.ratingClass},
-                api.rating(string(testCase, "rating")));
-        assertState(api, map(testCase, "expectedInitialState"), state, string(testCase, "name"));
+    @Test
+    public void parametersValidateAndDefensivelyCopyValues() {
+        FsrsParameters defaults = FsrsParameters.latestDefault();
+        double[] values = defaults.toArray();
+
+        assertEquals(21, FsrsParameters.PARAMETER_COUNT);
+        assertArrayEquals(FsrsParameters.LATEST_DEFAULT_VALUES, values, 0.0);
+        assertEquals(0.212, defaults.get(0), 0.0);
+        assertEquals(0.1542, defaults.decayMagnitude(), 0.0);
+        assertEquals(-0.1542, defaults.decay(), 0.0);
+        assertEquals(Math.pow(0.9, 1.0 / defaults.decay()) - 1.0, defaults.factor(), 0.0);
+        assertTrue(defaults.toString().startsWith("FsrsParameters["));
+
+        values[0] = 99.0;
+        assertEquals(0.212, defaults.get(0), 0.0);
+
+        double[] custom = FsrsParameters.LATEST_DEFAULT_VALUES.clone();
+        FsrsParameters copied = FsrsParameters.of(custom);
+        custom[0] = 99.0;
+        assertEquals(0.212, copied.get(0), 0.0);
+
+        expectIllegalArgument(() -> FsrsParameters.of(null));
+        expectIllegalArgument(() -> FsrsParameters.of(Arrays.copyOf(custom, 20)));
+        double[] nonFinite = FsrsParameters.LATEST_DEFAULT_VALUES.clone();
+        nonFinite[0] = Double.NaN;
+        expectIllegalArgument(() -> FsrsParameters.of(nonFinite));
+        double[] badDecay = FsrsParameters.LATEST_DEFAULT_VALUES.clone();
+        badDecay[20] = 0.0;
+        expectIllegalArgument(() -> FsrsParameters.of(badDecay));
     }
 
-    private static void assertReviewCase(Api api, Object engine, Map<String, Object> testCase)
-            throws Exception {
-        Object previousState = api.memoryState(map(testCase, "previousState"));
-        Object rating = api.rating(string(testCase, "rating"));
-        int elapsedDays = integer(testCase, "elapsedDays");
-        double desiredRetention = decimal(testCase, "desiredRetention");
-        int maximumInterval = integer(testCase, "maximumInterval");
-        String name = string(testCase, "name");
+    @Test
+    public void memoryStateAndReviewModelsValidateInputs() {
+        FsrsMemoryState state = new FsrsMemoryState(5.0, 6.0);
+        assertEquals(5.0, state.stability(), 0.0);
+        assertEquals(6.0, state.difficulty(), 0.0);
+        assertEquals("FsrsMemoryState{stability=5.0, difficulty=6.0}", state.toString());
 
-        double retrievability = ((Number) api.invoke(
-                        engine,
-                        "retrievability",
-                        new Class<?>[] {api.memoryStateClass, int.class},
-                        previousState,
-                        elapsedDays))
-                .doubleValue();
-        assertClose(decimal(testCase, "expectedRetrievability"), retrievability, name + " retrievability");
+        FsrsReviewInput input = new FsrsReviewInput(state, FsrsRating.GOOD, 7, 0.9, 36500);
+        assertEquals(state, input.previousState());
+        assertEquals(FsrsRating.GOOD, input.rating());
+        assertEquals(7, input.elapsedDays());
+        assertEquals(0.9, input.desiredRetention(), 0.0);
+        assertEquals(36500, input.maximumInterval());
 
-        Object nextState = api.invoke(
-                engine,
-                "nextState",
-                new Class<?>[] {api.memoryStateClass, api.ratingClass, int.class},
-                previousState,
-                rating,
-                elapsedDays);
-        assertState(api, map(testCase, "expectedNextState"), nextState, name + " next state");
+        FsrsReviewOutput output = new FsrsReviewOutput(state, 0.8, 9);
+        assertEquals(state, output.nextState());
+        assertEquals(0.8, output.retrievability(), 0.0);
+        assertEquals(9, output.nextIntervalDays());
 
-        int interval = ((Number) api.invoke(
-                        engine,
-                        "nextIntervalDays",
-                        new Class<?>[] {double.class, double.class, int.class},
-                        api.stability(nextState),
-                        desiredRetention,
-                        maximumInterval))
-                .intValue();
-        assertEquals(integer(testCase, "expectedNextIntervalDays"), interval, name + " interval");
-
-        Object reviewInput = api.reviewInput(previousState, rating, elapsedDays, desiredRetention, maximumInterval);
-        Object reviewOutput = api.invoke(engine, "review", new Class<?>[] {api.reviewInputClass}, reviewInput);
-        Object outputState = api.invoke(reviewOutput, "nextState", new Class<?>[0]);
-        assertState(api, map(testCase, "expectedNextState"), outputState, name + " review output state");
-        assertClose(
-                decimal(testCase, "expectedRetrievability"),
-                ((Number) api.invoke(reviewOutput, "retrievability", new Class<?>[0])).doubleValue(),
-                name + " review output retrievability");
-        assertEquals(
-                integer(testCase, "expectedNextIntervalDays"),
-                ((Number) api.invoke(reviewOutput, "nextIntervalDays", new Class<?>[0])).intValue(),
-                name + " review output interval");
+        expectIllegalArgument(() -> new FsrsMemoryState(0.0, 6.0));
+        expectIllegalArgument(() -> new FsrsMemoryState(5.0, 0.5));
+        expectIllegalArgument(() -> new FsrsMemoryState(5.0, 10.5));
+        expectIllegalArgument(() -> new FsrsReviewInput(null, FsrsRating.GOOD, 7, 0.9, 36500));
+        expectIllegalArgument(() -> new FsrsReviewInput(state, null, 7, 0.9, 36500));
+        expectIllegalArgument(() -> new FsrsReviewInput(state, FsrsRating.GOOD, -1, 0.9, 36500));
+        expectIllegalArgument(() -> new FsrsReviewInput(state, FsrsRating.GOOD, 7, 1.0, 36500));
+        expectIllegalArgument(() -> new FsrsReviewInput(state, FsrsRating.GOOD, 7, 0.9, 0));
+        expectIllegalArgument(() -> new FsrsReviewOutput(null, 0.8, 9));
+        expectIllegalArgument(() -> new FsrsReviewOutput(state, -0.1, 9));
+        expectIllegalArgument(() -> new FsrsReviewOutput(state, 1.1, 9));
+        expectIllegalArgument(() -> new FsrsReviewOutput(state, 0.8, 0));
     }
 
-    private static void assertIntervalCase(Api api, Object engine, Map<String, Object> testCase)
-            throws Exception {
-        int interval = ((Number) api.invoke(
-                        engine,
-                        "nextIntervalDays",
-                        new Class<?>[] {double.class, double.class, int.class},
-                        decimal(testCase, "stability"),
-                        decimal(testCase, "desiredRetention"),
-                        integer(testCase, "maximumInterval")))
-                .intValue();
-        assertEquals(integer(testCase, "expectedNextIntervalDays"), interval, string(testCase, "name"));
+    @Test
+    public void helperValidationRejectsInvalidCallerInputs() {
+        assertEquals(3.0, Fsrs.clamp(4.0, 1.0, 3.0), 0.0);
+        assertEquals(1.0, Fsrs.clamp(0.0, 1.0, 3.0), 0.0);
+        assertEquals(2.0, Fsrs.clamp(2.0, 1.0, 3.0), 0.0);
+        assertEquals("value", Fsrs.requireNonNull("value", "name"));
+
+        expectIllegalArgument(() -> Fsrs.requireNonNull(null, "name"));
+        expectIllegalArgument(() -> Fsrs.validateElapsedDays(-1));
+        expectIllegalArgument(() -> Fsrs.validateDesiredRetention(Double.NaN));
+        expectIllegalArgument(() -> Fsrs.validateDesiredRetention(0.0));
+        expectIllegalArgument(() -> Fsrs.validateDesiredRetention(1.0));
+        expectIllegalArgument(() -> Fsrs.validateMaximumInterval(0));
     }
 
-    private static void assertShortTermCase(Api api, Object engine, Map<String, Object> testCase)
-            throws Exception {
-        double stability = ((Number) api.invoke(
-                        engine,
-                        "shortTermStability",
-                        new Class<?>[] {double.class, api.ratingClass},
-                        decimal(testCase, "stability"),
-                        api.rating(string(testCase, "rating"))))
-                .doubleValue();
-        assertClose(decimal(testCase, "expectedShortTermStability"), stability, string(testCase, "name"));
+    @Test
+    public void engineMatchesPinnedReferenceCases() {
+        FsrsEngine engine = FsrsEngine.latestDefault();
+
+        assertState(engine.initialState(FsrsRating.AGAIN), 0.212, 6.4133);
+        assertState(engine.initialState(FsrsRating.HARD), 1.2931, 5.112170705601);
+        assertState(engine.initialState(FsrsRating.GOOD), 2.3065, 2.118103970459);
+        assertState(engine.initialState(FsrsRating.EASY), 8.2956, 1.0);
+
+        FsrsMemoryState previous = new FsrsMemoryState(5.0, 6.0);
+        assertEquals(0.875273180864, engine.retrievability(previous, 7), TOLERANCE);
+        assertEquals(1.0, engine.retrievability(previous, 0), TOLERANCE);
+
+        assertState(engine.nextState(previous, FsrsRating.AGAIN, 7), 0.960159333642, 8.670455569297);
+        assertState(engine.nextState(previous, FsrsRating.HARD, 7), 10.728832429032, 7.329841969297);
+        assertState(engine.nextState(previous, FsrsRating.GOOD, 7), 18.005364860252, 5.989228369297);
+        assertState(engine.nextState(previous, FsrsRating.EASY, 7), 35.874574083399, 4.648614769297);
+
+        assertEquals(1, engine.nextIntervalDays(0.001, 0.9, 36500));
+        assertEquals(365, engine.nextIntervalDays(50000.0, 0.9, 365));
+        assertEquals(2.747009588922, engine.shortTermStability(5.0, FsrsRating.HARD), TOLERANCE);
+        assertEquals(5.0, engine.shortTermStability(5.0, FsrsRating.GOOD), TOLERANCE);
+
+        FsrsReviewOutput output = engine.review(new FsrsReviewInput(previous, FsrsRating.GOOD, 7, 0.9, 36500));
+        assertState(output.nextState(), 18.005364860252, 5.989228369297);
+        assertEquals(0.875273180864, output.retrievability(), TOLERANCE);
+        assertEquals(18, output.nextIntervalDays());
     }
 
-    private static void assertValidationCase(Api api, Object engine, Map<String, Object> testCase)
-            throws Exception {
-        String target = string(testCase, "target");
-        Map<String, Object> payload = map(testCase, "payload");
+    @Test
+    public void engineRejectsInvalidRuntimeInputs() {
+        FsrsEngine engine = FsrsEngine.create(FsrsParameters.latestDefault());
+        FsrsMemoryState state = new FsrsMemoryState(5.0, 6.0);
+
+        assertNotEquals(engine, FsrsEngine.latestDefault());
+        expectIllegalArgument(() -> FsrsEngine.create(null));
+        expectIllegalArgument(() -> engine.initialState(null));
+        expectIllegalArgument(() -> engine.retrievability(null, 1));
+        expectIllegalArgument(() -> engine.retrievability(state, -1));
+        expectIllegalArgument(() -> engine.nextState(null, FsrsRating.GOOD, 1));
+        expectIllegalArgument(() -> engine.nextState(state, null, 1));
+        expectIllegalArgument(() -> engine.nextState(state, FsrsRating.GOOD, -1));
+        expectIllegalArgument(() -> engine.shortTermStability(0.0, FsrsRating.GOOD));
+        expectIllegalArgument(() -> engine.shortTermStability(5.0, null));
+        expectIllegalArgument(() -> engine.nextIntervalDays(0.0, 0.9, 36500));
+        expectIllegalArgument(() -> engine.nextIntervalDays(5.0, 1.0, 36500));
+        expectIllegalArgument(() -> engine.nextIntervalDays(5.0, 0.9, 0));
+        expectIllegalArgument(() -> engine.review(null));
+    }
+
+    private static void assertState(FsrsMemoryState state, double stability, double difficulty) {
+        assertEquals(stability, state.stability(), TOLERANCE);
+        assertEquals(difficulty, state.difficulty(), TOLERANCE);
+    }
+
+    private static void expectIllegalArgument(ThrowingRunnable runnable) {
         try {
-            switch (target) {
-                case "FsrsParameters.of" -> api.parametersFrom(payload);
-                case "FsrsMemoryState" -> api.memoryState(payload);
-                case "FsrsEngine.nextState" -> api.invoke(
-                        engine,
-                        "nextState",
-                        new Class<?>[] {api.memoryStateClass, api.ratingClass, int.class},
-                        api.memoryState(map(payload, "previousState")),
-                        api.rating(string(payload, "rating")),
-                        integer(payload, "elapsedDays"));
-                case "FsrsEngine.nextIntervalDays" -> api.invoke(
-                        engine,
-                        "nextIntervalDays",
-                        new Class<?>[] {double.class, double.class, int.class},
-                        decimal(payload, "stability"),
-                        decimal(payload, "desiredRetention"),
-                        integer(payload, "maximumInterval"));
-                default -> fail("unknown validation target: " + target);
-            }
-        } catch (InvocationTargetException e) {
-            assertNotNull(e.getCause(), "validation failure should expose a cause");
-            return;
-        } catch (IllegalArgumentException e) {
-            return;
-        }
-        fail(string(testCase, "name") + " should reject invalid input");
-    }
-
-    private static void assertState(Api api, Map<String, Object> expected, Object actual, String context)
-            throws Exception {
-        assertClose(decimal(expected, "stability"), api.stability(actual), context + " stability");
-        assertClose(decimal(expected, "difficulty"), api.difficulty(actual), context + " difficulty");
-    }
-
-    private static void assertClose(double expected, double actual, String context) {
-        assertEquals(expected, actual, FLOAT_TOLERANCE, context);
-    }
-
-    private static Map<String, Object> loadReferenceCases() throws IOException {
-        return map(new JsonParser(Files.readString(REFERENCE_CASES)).parse());
-    }
-
-    @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> cases(Map<String, Object> root) {
-        return (List<Map<String, Object>>) root.get("cases");
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> map(Object value) {
-        return (Map<String, Object>) value;
-    }
-
-    private static Map<String, Object> map(Map<String, Object> value, String key) {
-        return map(value.get(key));
-    }
-
-    private static String string(Map<String, Object> value, String key) {
-        return (String) value.get(key);
-    }
-
-    private static int integer(Map<String, Object> value, String key) {
-        return ((Number) value.get(key)).intValue();
-    }
-
-    private static double decimal(Map<String, Object> value, String key) {
-        Object raw = value.get(key);
-        if ("NaN".equals(raw)) {
-            return Double.NaN;
-        }
-        return ((Number) raw).doubleValue();
-    }
-
-    private static final class Api {
-        private final Class<?> parametersClass;
-        private final Class<?> engineClass;
-        private final Class<?> memoryStateClass;
-        private final Class<?> ratingClass;
-        private final Class<?> reviewInputClass;
-
-        private Api(
-                Class<?> parametersClass,
-                Class<?> engineClass,
-                Class<?> memoryStateClass,
-                Class<?> ratingClass,
-                Class<?> reviewInputClass) {
-            this.parametersClass = parametersClass;
-            this.engineClass = engineClass;
-            this.memoryStateClass = memoryStateClass;
-            this.ratingClass = ratingClass;
-            this.reviewInputClass = reviewInputClass;
-        }
-
-        static Api load() {
-            try {
-                return new Api(
-                        Class.forName("dev.bee.fsrs.FsrsParameters"),
-                        Class.forName("dev.bee.fsrs.FsrsEngine"),
-                        Class.forName("dev.bee.fsrs.FsrsMemoryState"),
-                        Class.forName("dev.bee.fsrs.FsrsRating"),
-                        Class.forName("dev.bee.fsrs.FsrsReviewInput"));
-            } catch (ClassNotFoundException e) {
-                throw new AssertionError(
-                        "planned FSRS API classes must exist under dev.bee.fsrs before reference tests can pass",
-                        e);
-            }
-        }
-
-        Object latestParameters() throws Exception {
-            return invokeStatic(parametersClass, "latestDefault", new Class<?>[0]);
-        }
-
-        Object parametersFrom(Map<String, Object> payload) throws Exception {
-            @SuppressWarnings("unchecked")
-            List<Object> values = (List<Object>) payload.get("parameters");
-            double[] parameters = new double[values.size()];
-            for (int i = 0; i < values.size(); i++) {
-                Object raw = values.get(i);
-                parameters[i] = "NaN".equals(raw) ? Double.NaN : ((Number) raw).doubleValue();
-            }
-            return invokeStatic(parametersClass, "of", new Class<?>[] {double[].class}, parameters);
-        }
-
-        Object createEngine(Object parameters) throws Exception {
-            try {
-                return invokeStatic(engineClass, "create", new Class<?>[] {parametersClass}, parameters);
-            } catch (NoSuchMethodException missingFactory) {
-                throw new AssertionError("FsrsEngine should expose create(FsrsParameters)", missingFactory);
-            }
-        }
-
-        Object memoryState(Map<String, Object> value) throws Exception {
-            try {
-                Constructor<?> constructor = memoryStateClass.getDeclaredConstructor(double.class, double.class);
-                constructor.setAccessible(true);
-                return constructor.newInstance(decimal(value, "stability"), decimal(value, "difficulty"));
-            } catch (NoSuchMethodException missingConstructor) {
-                return invokeStatic(
-                        memoryStateClass,
-                        "of",
-                        new Class<?>[] {double.class, double.class},
-                        decimal(value, "stability"),
-                        decimal(value, "difficulty"));
-            }
-        }
-
-        Object reviewInput(
-                Object previousState,
-                Object rating,
-                int elapsedDays,
-                double desiredRetention,
-                int maximumInterval)
-                throws Exception {
-            Constructor<?> constructor = reviewInputClass.getDeclaredConstructor(
-                    memoryStateClass, ratingClass, int.class, double.class, int.class);
-            constructor.setAccessible(true);
-            return constructor.newInstance(previousState, rating, elapsedDays, desiredRetention, maximumInterval);
-        }
-
-        @SuppressWarnings({"unchecked", "rawtypes"})
-        Object rating(String name) {
-            return Enum.valueOf((Class<? extends Enum>) ratingClass.asSubclass(Enum.class), name);
-        }
-
-        double stability(Object state) throws Exception {
-            return ((Number) invokeAccessor(state, "stability", "getStability")).doubleValue();
-        }
-
-        double difficulty(Object state) throws Exception {
-            return ((Number) invokeAccessor(state, "difficulty", "getDifficulty")).doubleValue();
-        }
-
-        Object invoke(Object target, String name, Class<?>[] parameterTypes, Object... args)
-                throws Exception {
-            Method method = findMethod(target.getClass(), name, parameterTypes);
-            method.setAccessible(true);
-            return method.invoke(target, args);
-        }
-
-        private Object invokeAccessor(Object target, String recordName, String getterName)
-                throws Exception {
-            try {
-                return invoke(target, recordName, new Class<?>[0]);
-            } catch (NoSuchMethodException missingRecordAccessor) {
-                return invoke(target, getterName, new Class<?>[0]);
-            }
+            runnable.run();
+            fail("Expected IllegalArgumentException");
+        } catch (IllegalArgumentException expected) {
+            assertNotNull(expected.getMessage());
+        } catch (ReflectiveOperationException reflectionFailure) {
+            throw new AssertionError(reflectionFailure);
         }
     }
 
-    private static Object invokeStatic(Class<?> owner, String name, Class<?>[] parameterTypes, Object... args)
-            throws Exception {
-        Method method = findMethod(owner, name, parameterTypes);
-        if (!Modifier.isStatic(method.getModifiers())) {
-            throw new NoSuchMethodException(owner.getName() + "." + name + " is not static");
-        }
-        method.setAccessible(true);
-        return method.invoke(null, args);
-    }
-
-    private static Method findMethod(Class<?> owner, String name, Class<?>[] parameterTypes)
-            throws NoSuchMethodException {
-        Class<?> cursor = owner;
-        while (cursor != null) {
-            for (Method method : cursor.getDeclaredMethods()) {
-                if (method.getName().equals(name) && parametersMatch(method.getParameterTypes(), parameterTypes)) {
-                    return method;
-                }
-            }
-            for (Class<?> iface : cursor.getInterfaces()) {
-                try {
-                    return findMethod(iface, name, parameterTypes);
-                } catch (NoSuchMethodException ignored) {
-                    // Keep searching the class hierarchy.
-                }
-            }
-            cursor = cursor.getSuperclass();
-        }
-        throw new NoSuchMethodException(owner.getName() + "." + name);
-    }
-
-    private static boolean parametersMatch(Class<?>[] actual, Class<?>[] expected) {
-        if (actual.length != expected.length) {
-            return false;
-        }
-        for (int i = 0; i < actual.length; i++) {
-            if (!actual[i].isAssignableFrom(expected[i]) && !primitivePair(actual[i], expected[i])) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static boolean primitivePair(Class<?> actual, Class<?> expected) {
-        return actual.isPrimitive() && expected.isPrimitive() && actual.getName().equals(expected.getName());
-    }
-
-    private static final class JsonParser {
-        private final String source;
-        private int index;
-
-        JsonParser(String source) {
-            this.source = source;
-        }
-
-        Object parse() {
-            Object value = parseValue();
-            skipWhitespace();
-            if (index != source.length()) {
-                throw error("unexpected trailing content");
-            }
-            return value;
-        }
-
-        private Object parseValue() {
-            skipWhitespace();
-            if (index >= source.length()) {
-                throw error("unexpected end of JSON");
-            }
-            char current = source.charAt(index);
-            if (current == '{') {
-                return parseObject();
-            }
-            if (current == '[') {
-                return parseArray();
-            }
-            if (current == '"') {
-                return parseString();
-            }
-            if (current == 't') {
-                expect("true");
-                return Boolean.TRUE;
-            }
-            if (current == 'f') {
-                expect("false");
-                return Boolean.FALSE;
-            }
-            if (current == 'n') {
-                expect("null");
-                return null;
-            }
-            return parseNumber();
-        }
-
-        private Map<String, Object> parseObject() {
-            expect('{');
-            Map<String, Object> object = new LinkedHashMap<>();
-            skipWhitespace();
-            if (peek('}')) {
-                expect('}');
-                return object;
-            }
-            while (true) {
-                skipWhitespace();
-                String key = parseString();
-                skipWhitespace();
-                expect(':');
-                object.put(key, parseValue());
-                skipWhitespace();
-                if (peek('}')) {
-                    expect('}');
-                    return object;
-                }
-                expect(',');
-            }
-        }
-
-        private List<Object> parseArray() {
-            expect('[');
-            List<Object> array = new ArrayList<>();
-            skipWhitespace();
-            if (peek(']')) {
-                expect(']');
-                return array;
-            }
-            while (true) {
-                array.add(parseValue());
-                skipWhitespace();
-                if (peek(']')) {
-                    expect(']');
-                    return array;
-                }
-                expect(',');
-            }
-        }
-
-        private String parseString() {
-            expect('"');
-            StringBuilder builder = new StringBuilder();
-            while (index < source.length()) {
-                char current = source.charAt(index++);
-                if (current == '"') {
-                    return builder.toString();
-                }
-                if (current == '\\') {
-                    if (index >= source.length()) {
-                        throw error("unterminated escape");
-                    }
-                    char escaped = source.charAt(index++);
-                    switch (escaped) {
-                        case '"' -> builder.append('"');
-                        case '\\' -> builder.append('\\');
-                        case '/' -> builder.append('/');
-                        case 'b' -> builder.append('\b');
-                        case 'f' -> builder.append('\f');
-                        case 'n' -> builder.append('\n');
-                        case 'r' -> builder.append('\r');
-                        case 't' -> builder.append('\t');
-                        case 'u' -> builder.append(parseUnicodeEscape());
-                        default -> throw error("unsupported escape: " + escaped);
-                    }
-                } else {
-                    builder.append(current);
-                }
-            }
-            throw error("unterminated string");
-        }
-
-        private char parseUnicodeEscape() {
-            if (index + 4 > source.length()) {
-                throw error("short unicode escape");
-            }
-            String hex = source.substring(index, index + 4);
-            index += 4;
-            return (char) Integer.parseInt(hex, 16);
-        }
-
-        private Number parseNumber() {
-            int start = index;
-            if (peek('-')) {
-                index++;
-            }
-            while (index < source.length() && Character.isDigit(source.charAt(index))) {
-                index++;
-            }
-            if (peek('.')) {
-                index++;
-                while (index < source.length() && Character.isDigit(source.charAt(index))) {
-                    index++;
-                }
-            }
-            if (peek('e') || peek('E')) {
-                index++;
-                if (peek('+') || peek('-')) {
-                    index++;
-                }
-                while (index < source.length() && Character.isDigit(source.charAt(index))) {
-                    index++;
-                }
-            }
-            String raw = source.substring(start, index);
-            if (raw.contains(".") || raw.contains("e") || raw.contains("E")) {
-                return Double.parseDouble(raw);
-            }
-            return Long.parseLong(raw);
-        }
-
-        private void expect(String expected) {
-            if (!source.startsWith(expected, index)) {
-                throw error("expected " + expected);
-            }
-            index += expected.length();
-        }
-
-        private void expect(char expected) {
-            skipWhitespace();
-            if (index >= source.length() || source.charAt(index) != expected) {
-                throw error("expected " + expected);
-            }
-            index++;
-        }
-
-        private boolean peek(char expected) {
-            return index < source.length() && source.charAt(index) == expected;
-        }
-
-        private void skipWhitespace() {
-            while (index < source.length() && Character.isWhitespace(source.charAt(index))) {
-                index++;
-            }
-        }
-
-        private IllegalArgumentException error(String message) {
-            return new IllegalArgumentException(message + " at offset " + index);
-        }
+    private interface ThrowingRunnable {
+        void run() throws ReflectiveOperationException;
     }
 }

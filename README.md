@@ -61,8 +61,7 @@ ANDROID_HOME=/tmp/android-sdk ANDROID_SDK_ROOT=/tmp/android-sdk \
 
 ## Reference Verification
 
-The checked-in Java tests consume `testdata/upstream-reference-cases.json`.
-To compare that fixture against the pinned `py-fsrs` package:
+The checked-in Java tests cover pinned representative values. To compare the full generated fixture in `testdata/upstream-reference-cases.json` against the pinned `py-fsrs` package:
 
 ```sh
 python3 -m venv /tmp/fsrs_ref
