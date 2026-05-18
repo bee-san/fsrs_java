@@ -120,12 +120,15 @@ Do not rename this package or classes to `Fsrs7` unless upstream explicitly labe
    gradle check
    ```
 
-7. Verify the Android consumer through Kani:
+7. Verify the Android consumer through Kani. Kani should vendor this package as
+   an in-repository `:fsrs-java` module or consume a published artifact. Do not
+   wire Kani CI to a sibling checkout path; GitHub Actions checks out Kani by
+   itself, so sibling composite builds are not CI-safe.
 
    ```sh
    ANDROID_HOME=/tmp/android-sdk ANDROID_SDK_ROOT=/tmp/android-sdk \
-     gradle -PfsrsJavaPath=/home/bee/Documents/src/github/fsrs_java \
-     :core:test :app:testDebugUnitTest :app:compileDebugAndroidTestJavaWithJavac
+     ./gradlew :fsrs-java:test :core:test :app:testDebugUnitTest \
+       :app:compileDebugAndroidTestJavaWithJavac
    ```
 
 8. Review interval impact before rollout. The Kani adapter should stay behind an internal flag until an old-vs-new interval report over representative study data has been reviewed.
