@@ -6,6 +6,10 @@ All notable package and algorithm-source changes should be recorded here.
 
 - Synchronized the standalone engine and tests with Kani's in-repository
   `:fsrs-java` module.
+- Restored source and binary compatibility for the legacy
+  `FsrsParameters.LATEST_DEFAULT_VALUES` field.
+- Kept `FsrsEngine.nextDifficulty(...)` compatible with existing interface
+  implementations by providing a default method.
 - Documented that Kani CI must use the vendored in-repository module or a
   published artifact, not a sibling checkout path.
 - Added documentation for a fresh Android-friendly Java package.

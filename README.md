@@ -46,7 +46,7 @@ The output should contain:
 
 Keep the public API conservative for Android consumers:
 
-- prefer immutable final classes over records unless Android desugaring has been verified
+- records are used for small immutable data carriers and are verified through Kani's Android toolchain
 - avoid reflection-heavy JSON dependencies in the core module
 - keep fuzzing opt-in and seedable
 - reject invalid caller input instead of silently producing `NaN` schedules
@@ -135,4 +135,4 @@ Do not rename this package or classes to `Fsrs7` unless upstream explicitly labe
 
 ## Status
 
-Initial engine implementation with generated golden tests. The package should still be treated as pre-release until Android consumer compilation is verified.
+Initial engine implementation with generated golden tests. Android consumer compilation is verified through Kani; keep rollout behind an interval-impact review before changing live scheduling behavior.
