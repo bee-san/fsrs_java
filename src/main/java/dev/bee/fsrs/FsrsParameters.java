@@ -187,7 +187,7 @@ public final class FsrsParameters {
             case 20:
                 return decayMagnitude;
             default:
-                throw new IndexOutOfBoundsException("parameter index out of range: " + index);
+                throw new ArrayIndexOutOfBoundsException(index);
         }
     }
 
