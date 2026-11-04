@@ -1,5 +1,7 @@
 # fsrs-java
 
+[![Discord](https://img.shields.io/discord/754001738184392704?logo=discord&label=Discord)](https://discord.skerritt.blog)
+
 Small Java package for current 21-parameter FSRS memory maths.
 
 This repository is intended to be a pure Java, Android-friendly FSRS engine:
